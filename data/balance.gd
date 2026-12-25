@@ -1,0 +1,25 @@
+class_name B
+extends RefCounted
+const SPEED=340.0
+const HEIGHT=190.0
+const APEX=0.40
+const GRAVITY=2*HEIGHT/(APEX*APEX)
+const JUMP=2*HEIGHT/APEX
+const DASH=900
+const DASH_TIME=0.17
+const COOLDOWN=0.7
+const LATE=0.1
+const EARLY=0.13
+const HP=[8,6,5,4]
+const WARNING=[1.35,1.0,0.88,0.78]
+const OPEN=[1.3,1.0,0.9,0.8]
+const SPEED_MOD=[0.85,1.0,1.08,1.15]
+const LIMIT=[1,2,2,3]
+const IMMUNE=[1.6,1.2,1.0,0.8]
+const DUST=[0.65,0.75,0.82,0.88]
+const BOLT=620
+const RANGE=576
+const RECHARGE=2.2
+const SWINGS=[[0.05,0.10,0.13,1,96],[0.05,0.10,0.13,1,96],[0.10,0.12,0.22,2,115]]
+static func warn(seconds,d):
+	return maxf(0.4,seconds*WARNING[d])
