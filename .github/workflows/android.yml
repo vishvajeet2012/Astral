@@ -1,0 +1,75 @@
+name: Android APK release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      require_production:
+        description: Require the production keystore and fail if missing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Choose signing mode
+        id: variant
+        env:
+          HAS_STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          REQUIRE_PRODUCTION: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.require_production || false }}
+        run: |
+          if [[ "$HAS_STORE" == true && "$HAS_PASSWORD" == true && "$HAS_ALIAS" == true ]]; then
+            echo "mode=production" >> "$GITHUB_OUTPUT"
+            echo 'Production APK with repository signing key' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$REQUIRE_PRODUCTION" == true || "$HAS_STORE" == true || "$HAS_PASSWORD" == true || "$HAS_ALIAS" == true || "$HAS_KEY_PASSWORD" == true ]]; then
+            echo '::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS. See README.md.'
+            exit 1
+          else
+            echo 'mode=test' >> "$GITHUB_OUTPUT"
+            echo '::warning::No production key. Creating a test APK with a one-time key and separate app ID.'
+            echo 'Test APK only. Uninstall any older preview before installing. See README.md for production signing.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Set up Java 21 and Android SDK 36
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          fi
+      - name: Install Godot and Android templates
+        run: bash ci/install-godot.sh android
+      - name: Import assets and test gameplay and saves
+        run: bash ci/test.sh
+      - name: Export release APK and check app ID, ABI, target SDK and rooms
+        run: bash ci/android.sh "${{ steps.variant.outputs.mode }}"
+      - name: Sign test APK using a temporary key
+        if: steps.variant.outputs.mode == 'test'
+        run: bash ci/sign-apk.sh test
+      - name: Sign production APK using repository secrets
+        if: steps.variant.outputs.mode == 'production'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash ci/sign-apk.sh production
+      - name: Upload verified APK and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: LastEmber-Android-${{ steps.variant.outputs.mode }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/android/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30

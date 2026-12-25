@@ -2,6 +2,41 @@
 
 Carry the Ember home. Follow the golden chevrons through seven areas, free the three guardians and use Interact at the Beacon. The game runs offline.
 
+## Download a GitHub Actions build
+
+Both workflows run on pushes to `main`, version tags starting with `v` and manual runs. Each uses the official Godot 4.7.2 release editor and templates with pinned SHA-512 checksums. Both run the gameplay and save tests before exporting.
+
+1. Open [Windows x64 release](https://github.com/vishvajeet2012/Astral/actions/workflows/windows.yml) or [Android APK release](https://github.com/vishvajeet2012/Astral/actions/workflows/android.yml). To build again, choose **Run workflow** on `main`.
+2. Sign in to GitHub, open a successful run and download the ZIP under **Artifacts**. Artifacts are kept for 30 days.
+3. Extract the ZIP. Windows needs both the EXE and PCK files. On Android, copy the APK to the phone and open it in Files. The ZIP includes SHA-256 checksums.
+
+### Android production signing
+
+The APK targets Android API 36 and supports ARM64 and ARMv7. With no signing secrets configured, normal branch builds generate **LastEmber-test.apk** using a temporary key and package `com.asterfall.lastember.preview`. It installs separately from the production app. A new preview uses a new key, so uninstalling the old preview may be necessary and erases preview saves.
+
+To build **LastEmber-production.apk** for `com.asterfall.lastember`, open **Settings → Secrets and variables → Actions → New repository secret**. Use your existing production key for updates, keep a secure backup and never commit passwords, keystores or base64 files.
+
+| Repository secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Complete JKS or PKCS12 file encoded as one base64 line |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Private key password, optional if it matches the keystore password |
+
+On Windows, copy the encoded keystore to the clipboard in PowerShell. Change the file path first and clear the clipboard after saving the secret.
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\keys\release.jks')) | Set-Clipboard
+```
+
+On Linux with the GitHub CLI, send the encoded value directly to the repository secret.
+
+```sh
+base64 -w 0 ~/keys/release.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R vishvajeet2012/Astral
+```
+
+With the required secrets present, the workflow signs the production APK. **Require the production keystore** and `v*` tags always require production credentials. Partial or invalid settings stop the build. The workflow checks package metadata, room files, 16 KB alignment and the APK signature. Before publishing an update, increment `version/code` in `export_presets.cfg`. The workflow uploads artifacts to GitHub Actions only. It does not publish to Google Play.
+
 ## Start on Windows
 
 Extract the entire Windows ZIP to one folder. Double-click **The Last Ember.exe**. Keep **The Last Ember.pck** beside it. The build targets 64-bit Windows and uses OpenGL compatibility rendering. No Godot installation is needed to play. The executable has no publisher certificate.
